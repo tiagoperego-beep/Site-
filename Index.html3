@@ -1,0 +1,168 @@
+<script>
+let DB = JSON.parse(localStorage.getItem('keller_db')) || {
+    obras: [],
+    funcionarios: [],
+    rdo: {}
+};
+
+function sync() {
+    localStorage.setItem('keller_db', JSON.stringify(DB));
+    refreshAll();
+}
+
+// ================= OBRAS =================
+function addObra() {
+    const nome = cfgObraNome.value.trim();
+    const dono = cfgObraDono.value.trim();
+
+    if (!nome || !dono) return alert("Preencha tudo");
+
+    DB.obras.push({ nome, dono });
+    cfgObraNome.value = "";
+    cfgObraDono.value = "";
+    sync();
+}
+
+function updateObra(i, campo, valor) {
+    DB.obras[i][campo] = valor;
+    sync();
+}
+
+function removeObra(i) {
+    DB.obras.splice(i, 1);
+    sync();
+}
+
+// ================= FUNCIONÁRIOS =================
+function addFunc() {
+    const nome = cfgFuncNome.value.trim();
+    const cargo = cfgFuncCargo.value.trim();
+    const obra = cfgFuncObraSelect.value;
+
+    if (!nome || !cargo || !obra) return alert("Preencha tudo");
+
+    DB.funcionarios.push({ nome, cargo, obra });
+    cfgFuncNome.value = "";
+    cfgFuncCargo.value = "";
+    sync();
+}
+
+function updateFunc(i, campo, valor) {
+    DB.funcionarios[i][campo] = valor;
+    sync();
+}
+
+function removeFunc(i) {
+    DB.funcionarios.splice(i, 1);
+    sync();
+}
+
+// ================= RDO =================
+function updateRDO(nome, campo, valor) {
+    const obra = rdoObraSelect.value;
+    if (!DB.rdo[obra]) DB.rdo[obra] = {};
+
+    if (!DB.rdo[obra][nome]) {
+        DB.rdo[obra][nome] = {
+            entrada: "07:00",
+            saida: "17:00",
+            extras: 0,
+            status: "Presente"
+        };
+    }
+
+    DB.rdo[obra][nome][campo] = valor;
+    sync();
+}
+
+// ================= RENDER =================
+function refreshAll() {
+
+    // SELECTS
+    const options = DB.obras.map(o =>
+        `<option value="${o.nome}">${o.nome}</option>`
+    ).join('');
+
+    rdoObraSelect.innerHTML = options;
+    cfgFuncObraSelect.innerHTML = options;
+
+    // LISTA OBRAS
+    listaObrasConfig.innerHTML = DB.obras.map((o, i) => `
+        <div class="card">
+            <input value="${o.nome}" onchange="updateObra(${i}, 'nome', this.value)">
+            <input value="${o.dono}" onchange="updateObra(${i}, 'dono', this.value)">
+            <button onclick="removeObra(${i})">Excluir</button>
+        </div>
+    `).join('');
+
+    // FUNCIONÁRIOS
+    cfgEquipeTableBody.innerHTML = DB.funcionarios.map((f, i) => `
+        <tr>
+            <td><input value="${f.nome}" onchange="updateFunc(${i}, 'nome', this.value)"></td>
+            <td><input value="${f.cargo}" onchange="updateFunc(${i}, 'cargo', this.value)"></td>
+            <td>
+                <select onchange="updateFunc(${i}, 'obra', this.value)">
+                    ${DB.obras.map(o => `
+                        <option ${o.nome === f.obra ? "selected" : ""}>${o.nome}</option>
+                    `).join('')}
+                </select>
+            </td>
+            <td><button onclick="removeFunc(${i})">Remover</button></td>
+        </tr>
+    `).join('');
+
+    updateRDOScreen();
+}
+
+function updateRDOScreen() {
+    const obra = rdoObraSelect.value;
+    const equipe = DB.funcionarios.filter(f => f.obra === obra);
+
+    if (!DB.rdo[obra]) DB.rdo[obra] = {};
+
+    rdoTableBody.innerHTML = equipe.map(f => {
+
+        const r = DB.rdo[obra][f.nome] || {
+            entrada: "07:00",
+            saida: "17:00",
+            extras: 0,
+            status: "Presente"
+        };
+
+        return `
+        <tr>
+            <td>${f.nome}</td>
+            <td><input type="time" value="${r.entrada}" onchange="updateRDO('${f.nome}','entrada',this.value)"></td>
+            <td><input type="time" value="${r.saida}" onchange="updateRDO('${f.nome}','saida',this.value)"></td>
+            <td><input type="number" value="${r.extras}" onchange="updateRDO('${f.nome}','extras',this.value)"></td>
+            <td>
+                <select onchange="updateRDO('${f.nome}','status',this.value)">
+                    <option ${r.status=='Presente'?'selected':''}>Presente</option>
+                    <option ${r.status=='Falta'?'selected':''}>Falta</option>
+                    <option ${r.status=='Parcial'?'selected':''}>Parcial</option>
+                </select>
+            </td>
+        </tr>
+        `;
+    }).join('');
+}
+
+// ================= EXPORT =================
+function exportToExcel() {
+    const obra = rdoObraSelect.value;
+    let csv = "Nome;Entrada;Saida;Extras;Status\n";
+
+    Object.entries(DB.rdo[obra] || {}).forEach(([nome, r]) => {
+        csv += `${nome};${r.entrada};${r.saida};${r.extras};${r.status}\n`;
+    });
+
+    const blob = new Blob(["\uFEFF"+csv]);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `RDO_${obra}.csv`;
+    link.click();
+}
+
+// INIT
+refreshAll();
+</script>
